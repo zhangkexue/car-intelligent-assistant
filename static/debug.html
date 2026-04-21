@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>车机助手调试页</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #111827;
+      --border: #334155;
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --selected: #2563eb;
+      --selected-border: #60a5fa;
+      --button: #1f2937;
+      --user: #2563eb;
+      --assistant: #374151;
+      --error: #dc2626;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      height: 100dvh;
+      overflow: hidden;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 2fr;
+      height: 100dvh;
+    }
+    .left, .right { padding: 16px; }
+    .left {
+      border-right: 1px solid var(--border);
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) minmax(220px, 42%);
+      gap: 10px;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .right {
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) auto minmax(120px, 24dvh);
+      gap: 10px;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      min-height: 0;
+    }
+    h2 { margin: 0 0 10px; font-size: 18px; }
+    h3 { margin: 0 0 8px; font-size: 14px; color: var(--muted); }
+    .param-group { margin-bottom: 12px; }
+    .section-title {
+      margin: 10px 0 8px;
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .btn-wrap { display: flex; flex-wrap: wrap; gap: 8px; }
+    .param-btn {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--button);
+      color: var(--text);
+      padding: 5px 8px;
+      cursor: pointer;
+      font-size: 12px;
+      line-height: 1.2;
+    }
+    .param-btn.selected {
+      background: var(--selected);
+      border-color: var(--selected-border);
+    }
+    #jsonBox {
+      min-height: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+    #messages {
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
+    }
+    .msg {
+      max-width: 80%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+    }
+    .msg.user { align-self: flex-end; background: var(--user); }
+    .msg.assistant { align-self: flex-start; background: var(--assistant); }
+    .msg.error { align-self: center; background: var(--error); }
+    .msg-time {
+      font-size: 10px;
+      color: var(--muted);
+      margin-top: 4px;
+      text-align: right;
+    }
+    .composer {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    #userInput {
+      width: 100%;
+      background: #0b1220;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 10px;
+      outline: none;
+      font-size: 12px;
+    }
+    #sendBtn {
+      background: var(--selected);
+      border: none;
+      color: white;
+      border-radius: 8px;
+      padding: 0 12px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .status {
+      color: var(--muted);
+      font-size: 12px;
+      min-height: 16px;
+    }
+    #debugLog {
+      height: 100%;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+    .debug-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .clear-log-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 6px;
+      padding: 2px 10px;
+      cursor: pointer;
+      font-size: 11px;
+    }
+    .clear-log-btn:hover {
+      color: var(--text);
+      border-color: var(--muted);
+    }
+    #testGroups, #paramGroups {
+      overflow: auto;
+      max-height: 42dvh;
+      padding-right: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <section class="left">
+      <div class="panel">
+        <h2>Agent 能力调试</h2>
+        <div class="section-title">意图分类</div>
+        <div id="intentModeGroup"></div>
+        <div class="section-title">能力测试按钮</div>
+        <div id="testGroups"></div>
+        <div class="section-title">推理参数</div>
+        <div id="paramGroups"></div>
+      </div>
+      <div class="panel" id="jsonBox"></div>
+    </section>
+    <section class="right">
+      <div class="panel" id="messages"></div>
+      <div class="panel">
+        <div class="composer">
+          <input id="userInput" placeholder="输入用户命令后发送（也可继续用左侧按钮自动触发）" />
+          <button id="sendBtn">发送</button>
+        </div>
+        <h3>自动推理状态</h3>
+        <div class="status" id="statusText"></div>
+      </div>
+      <div class="panel">
+        <div class="debug-header">
+          <h3>调试日志面板</h3>
+          <button class="clear-log-btn" id="clearLogBtn">清除</button>
+        </div>
+        <div id="debugLog"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const INTENT_MODE_OPTIONS = ["单意图", "多意图"];
+
+    const PRESET_GROUPS = [
+      {
+        label: "temperature",
+        key: "temperature",
+        options: [0.1, 0.3, 0.5, 0.7, 0.9],
+        defaultValue: 0.1
+      },
+      {
+        label: "max_tokens",
+        key: "max_tokens",
+        options: [256, 512, 1024, 2048],
+        defaultValue: 512
+      },
+      {
+        label: "model",
+        key: "model",
+        options: ["qwen3.5:2b", "qwen3.5:latest"],
+        defaultValue: "qwen3.5:2b"
+      }
+    ];
+
+    const CAPABILITY_TEST_GROUPS = [
+      {
+        label: "车辆控制",
+        options: [
+          "打开空调24度",
+          "打开氛围灯，调成紫色",
+          "把天窗打开到50%",
+          "开启主驾座椅加热"
+        ]
+      },
+      {
+        label: "百科闲聊",
+        options: [
+          "什么是混合动力汽车？",
+          "讲一个适合路上听的冷笑话"
+        ]
+      },
+      {
+        label: "车书助手",
+        options: [
+          "空调怎么用？",
+          "保养灯亮了什么意思？"
+        ]
+      },
+      {
+        label: "行程规划",
+        options: [
+          "帮我规划一个周末自驾游",
+          "规划一天杭州周边短途自驾路线"
+        ]
+      },
+      {
+        label: "娱乐功能",
+        options: [
+          "播放音乐",
+          "来点相声",
+          "我想看电影"
+        ]
+      },
+      {
+        label: "系统命令",
+        options: [
+          "状态",
+          "帮助"
+        ]
+      }
+    ];
+
+    const state = {
+      params: {},
+      intentMode: "单意图",
+      selectedTestPrompts: [],
+      history: [],
+      debounceTimer: null,
+      pending: false,
+      queuedAutoMessage: "",
+      logs: []
+    };
+
+    const el = {
+      tests: document.getElementById("testGroups"),
+      groups: document.getElementById("paramGroups"),
+      intentMode: document.getElementById("intentModeGroup"),
+      json: document.getElementById("jsonBox"),
+      messages: document.getElementById("messages"),
+      input: document.getElementById("userInput"),
+      send: document.getElementById("sendBtn"),
+      status: document.getElementById("statusText"),
+      debugLog: document.getElementById("debugLog"),
+      clearLogBtn: document.getElementById("clearLogBtn")
+    };
+
+    function initDefaults() {
+      PRESET_GROUPS.forEach((group) => {
+        state.params[group.key] = group.defaultValue;
+      });
+      state.intentMode = "单意图";
+    }
+
+    function renderIntentMode() {
+      el.intentMode.innerHTML = "";
+      const btnWrap = document.createElement("div");
+      btnWrap.className = "btn-wrap";
+      INTENT_MODE_OPTIONS.forEach((value) => {
+        const btn = document.createElement("button");
+        btn.className = "param-btn";
+        btn.textContent = value;
+        if (state.intentMode === value) {
+          btn.classList.add("selected");
+        }
+        btn.addEventListener("click", () => {
+          state.intentMode = value;
+          renderIntentMode();
+          renderJson();
+        });
+        btnWrap.appendChild(btn);
+      });
+      el.intentMode.appendChild(btnWrap);
+    }
+
+    function renderParamGroups() {
+      el.groups.innerHTML = "";
+      PRESET_GROUPS.forEach((group) => {
+        const wrap = document.createElement("div");
+        wrap.className = "param-group";
+
+        const title = document.createElement("h3");
+        title.textContent = group.label;
+        wrap.appendChild(title);
+
+        const btnWrap = document.createElement("div");
+        btnWrap.className = "btn-wrap";
+
+        group.options.forEach((value) => {
+          const btn = document.createElement("button");
+          btn.className = "param-btn";
+          btn.textContent = String(value);
+          if (state.params[group.key] === value) {
+            btn.classList.add("selected");
+          }
+          btn.addEventListener("click", () => {
+            state.params[group.key] = value;
+            renderParamGroups();
+            renderJson();
+            scheduleDebouncedInference();
+          });
+          btnWrap.appendChild(btn);
+        });
+
+        wrap.appendChild(btnWrap);
+        el.groups.appendChild(wrap);
+      });
+    }
+
+    function renderTestGroups() {
+      el.tests.innerHTML = "";
+      CAPABILITY_TEST_GROUPS.forEach((group) => {
+        const wrap = document.createElement("div");
+        wrap.className = "param-group";
+
+        const title = document.createElement("h3");
+        title.textContent = group.label;
+        wrap.appendChild(title);
+
+        const btnWrap = document.createElement("div");
+        btnWrap.className = "btn-wrap";
+
+        group.options.forEach((promptText) => {
+          const btn = document.createElement("button");
+          btn.className = "param-btn";
+          btn.textContent = promptText;
+
+          if (state.selectedTestPrompts.includes(promptText)) {
+            btn.classList.add("selected");
+          }
+
+          btn.addEventListener("click", () => {
+            if (state.intentMode === "单意图") {
+              if (state.selectedTestPrompts.includes(promptText)) {
+                state.selectedTestPrompts = [];
+              } else {
+                state.selectedTestPrompts = [promptText];
+              }
+            } else {
+              const idx = state.selectedTestPrompts.indexOf(promptText);
+              if (idx >= 0) {
+                state.selectedTestPrompts.splice(idx, 1);
+              } else {
+                state.selectedTestPrompts.push(promptText);
+              }
+            }
+            renderTestGroups();
+            renderJson();
+            scheduleDebouncedInference();
+          });
+          btnWrap.appendChild(btn);
+        });
+
+        wrap.appendChild(btnWrap);
+        el.tests.appendChild(wrap);
+      });
+    }
+
+    function renderJson() {
+      const jsonView = {
+        intent_mode: state.intentMode,
+        selected_test_prompts: state.selectedTestPrompts.length ? state.selectedTestPrompts : null,
+        agent_params: state.params
+      };
+      el.json.textContent = JSON.stringify(jsonView, null, 2);
+    }
+
+    function nowStr() {
+      return new Date().toLocaleTimeString("zh-CN", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    }
+
+    function trimMessages() {
+      // Keep only last 2 rounds (4 messages: user+assistant x2)
+      const msgs = el.messages.querySelectorAll(".msg");
+      const maxVisible = 4;
+      if (msgs.length > maxVisible) {
+        for (let i = 0; i < msgs.length - maxVisible; i++) {
+          msgs[i].remove();
+        }
+      }
+    }
+
+    function scrollToBottom() {
+      el.messages.scrollTop = el.messages.scrollHeight;
+    }
+
+    function addMessage(role, content, extraClass = "") {
+      const div = document.createElement("div");
+      div.className = `msg ${role} ${extraClass}`.trim();
+      const textNode = document.createElement("div");
+      textNode.textContent = content;
+      div.appendChild(textNode);
+      const timeNode = document.createElement("div");
+      timeNode.className = "msg-time";
+      timeNode.textContent = nowStr();
+      div.appendChild(timeNode);
+      el.messages.appendChild(div);
+      trimMessages();
+      scrollToBottom();
+    }
+
+    function setStatus(text) {
+      el.status.textContent = text;
+    }
+
+    function pushLog(event, detail) {
+      const time = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+      const line = `[${time}] ${event} | ${detail}`;
+      state.logs.push(line);
+      state.logs = state.logs.slice(-120);
+      el.debugLog.textContent = state.logs.join("\n");
+      el.debugLog.scrollTop = el.debugLog.scrollHeight;
+    }
+
+    async function callChat(message, source) {
+      if (state.pending) {
+        if (source === "auto") {
+          state.queuedAutoMessage = message;
+          setStatus("当前有请求进行中，自动推理已排队...");
+          pushLog("QUEUE", `source=${source} message=${message}`);
+        }
+        return;
+      }
+      state.pending = true;
+      setStatus(source === "auto" ? "参数稳定，自动推理中..." : "发送中...");
+      const startedAt = performance.now();
+      pushLog("REQUEST_START", `source=${source} message=${message}`);
+
+      if (source === "manual" || source === "auto") {
+        addMessage("user", message);
+      }
+
+      const userHistory = (source === "manual" || source === "auto")
+        ? [...state.history, { role: "user", content: message }]
+        : [...state.history];
+
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 90000);
+        const res = await fetch("/api/chat/stream", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            message,
+            agent_params: state.params,
+            history: userHistory
+          })
+        });
+        clearTimeout(timeoutId);
+        pushLog("RESPONSE_HEAD", `status=${res.status} source=${source}`);
+
+        if (!res.ok) {
+          let detail = `HTTP ${res.status}`;
+          try {
+            const errData = await res.json();
+            if (errData && errData.detail) {
+              detail = `${detail}: ${errData.detail}`;
+            }
+          } catch (ignore) {}
+          throw new Error(detail);
+        }
+
+        // Stream SSE response
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let streamingMsg = null;
+        let streamingText = "";
+        let intentInfo = null;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+
+          for (const line of lines) {
+            if (!line.startsWith("data: ")) continue;
+            try {
+              const evt = JSON.parse(line.slice(6));
+
+              if (evt.type === "meta") {
+                intentInfo = evt.data;
+                pushLog("INTENT", `intent=${evt.data.intent || "n/a"} route=${evt.data.route || "n/a"}`);
+              } else if (evt.type === "token") {
+                if (!streamingMsg) {
+                  streamingMsg = addStreamingMessage("assistant");
+                  streamingText = "";
+                }
+                streamingText += evt.data;
+                updateStreamingMessage(streamingMsg, streamingText);
+              } else if (evt.type === "done") {
+                const reply = evt.data.reply || streamingText || "(空响应)";
+                if (streamingMsg) {
+                  finalizeStreamingMessage(streamingMsg, reply);
+                } else {
+                  addMessage("assistant", reply);
+                }
+                const elapsed = Math.round(performance.now() - startedAt);
+                const dbg = evt.data.debug;
+                if (dbg) {
+                  pushLog("SERVER_TIMING", `intent=${dbg.intent || "n/a"} route=${dbg.route || "n/a"} phase_ms=${JSON.stringify(dbg.phase_ms || {})}`);
+                }
+                pushLog("REQUEST_OK", `source=${source} duration_ms=${elapsed}`);
+                if (source === "manual" || source === "auto") {
+                  state.history.push({ role: "user", content: message });
+                }
+                state.history.push({ role: "assistant", content: reply });
+                state.history = state.history.slice(-20);
+                streamingMsg = null;
+                streamingText = "";
+              } else if (evt.type === "error") {
+                throw new Error(evt.data.message || "流式传输错误");
+              }
+            } catch (parseErr) {
+              if (parseErr.message && !parseErr.message.includes("JSON")) throw parseErr;
+            }
+          }
+        }
+
+        setStatus("完成");
+      } catch (err) {
+        const errMsg = err && err.name === "AbortError"
+          ? "请求超时(90s)，请检查 Ollama 是否运行"
+          : `请求失败: ${err.message}`;
+        addMessage("assistant", errMsg, "error");
+        setStatus("失败，可重试");
+        const elapsed = Math.round(performance.now() - startedAt);
+        pushLog("REQUEST_ERR", `source=${source} duration_ms=${elapsed} err=${errMsg}`);
+      } finally {
+        state.pending = false;
+        if (state.queuedAutoMessage) {
+          const queued = state.queuedAutoMessage;
+          state.queuedAutoMessage = "";
+          pushLog("QUEUE_DRAIN", `source=auto message=${queued}`);
+          callChat(queued, "auto");
+        }
+      }
+    }
+
+    function addStreamingMessage(role) {
+      const div = document.createElement("div");
+      div.className = `msg ${role}`;
+      const textNode = document.createElement("div");
+      textNode.className = "streaming-text";
+      div.appendChild(textNode);
+      const timeNode = document.createElement("div");
+      timeNode.className = "msg-time";
+      timeNode.textContent = nowStr();
+      div.appendChild(timeNode);
+      el.messages.appendChild(div);
+      trimMessages();
+      scrollToBottom();
+      return div;
+    }
+
+    function updateStreamingMessage(div, text) {
+      const textNode = div.querySelector(".streaming-text");
+      if (textNode) textNode.textContent = text;
+      scrollToBottom();
+    }
+
+    function finalizeStreamingMessage(div, finalText) {
+      const textNode = div.querySelector(".streaming-text");
+      if (textNode) {
+        textNode.textContent = finalText;
+        textNode.className = "";
+      }
+      // Add blinking cursor effect removal
+      div.classList.remove("streaming");
+    }
+
+    function scheduleDebouncedInference() {
+      if (state.debounceTimer) {
+        clearTimeout(state.debounceTimer);
+      }
+      setStatus("参数已变化，等待2秒自动推理...");
+      state.debounceTimer = setTimeout(() => {
+      const text = el.input.value.trim() || state.selectedTestPrompts.join(", ") || "请基于当前参数给出简短调试状态说明";
+      callChat(text, "auto");
+      }, 2000);
+    }
+
+    function bindEvents() {
+      el.send.addEventListener("click", () => {
+        const text = el.input.value.trim();
+        if (!text) return;
+        el.input.value = "";
+        callChat(text, "manual");
+      });
+      el.input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          const text = el.input.value.trim();
+          if (!text) return;
+          el.input.value = "";
+          callChat(text, "manual");
+        }
+      });
+      el.clearLogBtn.addEventListener("click", () => {
+        state.logs = [];
+        el.debugLog.textContent = "";
+      });
+    }
+
+    async function checkBackendHealth() {
+      try {
+        const res = await fetch("/api/health");
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const data = await res.json();
+        pushLog("HEALTH_OK", `ollama_available=${data.ollama_available} model=${data.model}`);
+        if (!data.ollama_available) {
+          addMessage("assistant", "检测到 Ollama 不可用，请先启动 ollama serve。", "error");
+          setStatus("后端在线，但 Ollama 不可用");
+          return;
+        }
+        if (!data.model_available) {
+          addMessage(
+            "assistant",
+            `模型 ${data.model} 在本地不可用，请先执行: ollama pull ${data.model}`,
+            "error"
+          );
+          setStatus("后端在线，但模型不可用");
+          return;
+        }
+        setStatus(`后端已连接，模型: ${data.model}`);
+      } catch (err) {
+        pushLog("HEALTH_ERR", err.message);
+        addMessage(
+          "assistant",
+          "无法连接后端 API。请确认使用 uvicorn 启动并通过 http://localhost:8000/ 打开页面。",
+          "error"
+        );
+        setStatus("后端不可用");
+      }
+    }
+
+    initDefaults();
+    renderIntentMode();
+    renderTestGroups();
+    renderParamGroups();
+    renderJson();
+    bindEvents();
+    pushLog("INIT", "debug page ready");
+    checkBackendHealth();
+  </script>
+</body>
+</html>

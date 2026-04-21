@@ -1,0 +1,5 @@
+pyyaml
+ollama
+rich
+fastapi
+uvicorn
